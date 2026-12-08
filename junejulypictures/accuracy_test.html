@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parameter & Rating Accuracy Test</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c1f24; --muted:#6b7280; --accent:#2563eb; --border:#e5e7eb; --ok:#16a34a; --bad:#dc2626; --warn:#d97706; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161a; --card:#1d2025; --text:#e8eaed; --muted:#9aa0a6; --accent:#60a5fa; --border:#2d3138; --ok:#4ade80; --bad:#f87171; --warn:#fbbf24; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,Segoe UI,sans-serif; }
+  .wrap { max-width:1150px; margin:0 auto; display:grid; gap:16px; }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  select, input[type=text], input[type=number] { width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:14px; }
+  .grid3 { display:grid; grid-template-columns:2fr 1fr 1fr; gap:16px; }
+  @media (max-width:760px){ .grid3 { grid-template-columns:1fr; } }
+  button { background:var(--accent); color:#fff; border:0; padding:10px 16px; border-radius:8px; font-size:14px; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  button.danger { background:var(--bad); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .btns { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center; }
+  .bar { height:8px; background:var(--border); border-radius:6px; overflow:hidden; margin-top:12px; }
+  .bar > div { height:100%; width:0; background:var(--accent); transition:width .2s; }
+  .muted { color:var(--muted); font-size:13px; }
+  .err { color:var(--bad); white-space:pre-wrap; }
+  .hidden { display:none; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+  .metric { border:1px solid var(--border); border-radius:10px; padding:14px; }
+  .metric .v { font-size:28px; font-weight:600; }
+  .metric .s { color:var(--muted); font-size:12px; }
+  .pick { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .pick label { display:flex; gap:6px; align-items:center; margin:0; padding:4px 10px; border:1px solid var(--border); border-radius:999px; color:var(--text); font-size:13px; cursor:pointer; }
+  .tablewrap { overflow:auto; max-height:560px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--border); vertical-align:middle; white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; font-size:13px; position:sticky; top:0; background:var(--card); }
+  tr.sel td { background:rgba(37,99,235,.08); }
+  tbody#ptable tr { cursor:pointer; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .good { color:var(--ok); } .mid { color:var(--warn); } .low { color:var(--bad); }
+  .cm td, .cm th { text-align:center; padding:6px 10px; }
+  .cm td.diag { font-weight:600; color:var(--ok); }
+  td img { width:64px; height:64px; object-fit:cover; border-radius:6px; display:block; }
+  code { background:var(--bg); padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Parameter &amp; Rating Accuracy Test</h1>
+
+  <div class="card">
+    <div class="grid3">
+      <div>
+        <label for="server">Server URL (the YOLO server with <code>/predict</code>)</label>
+        <input type="text" id="server" value="http://127.0.0.1:8000">
+        <div class="muted" id="health" style="margin-top:6px">Checking server…</div>
+      </div>
+      <div>
+        <label for="cap">Max images per rating folder (0 = all)</label>
+        <input type="number" id="cap" value="0" min="0">
+      </div>
+      <div>
+        <label for="conc">Parallel requests</label>
+        <select id="conc"><option>1</option><option selected>2</option><option>4</option></select>
+      </div>
+    </div>
+
+    <div class="btns">
+      <button class="secondary" id="pick">Choose sorted_by_parameter_rating folder</button>
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
+      <span class="muted" id="picked">Pick the root folder: <code>D:\aprilpicturesegmentation\sorted_by_parameter_rating</code> (layout <code>Parameter\Rating\image.jpg</code>)</span>
+    </div>
+
+    <div class="pick hidden" id="paramPick"></div>
+
+    <div class="btns">
+      <button id="run" disabled>Run on selected parameters</button>
+      <button id="stop" class="danger hidden">Stop</button>
+    </div>
+    <div class="bar hidden" id="bar"><div id="barFill"></div></div>
+    <div class="muted" id="status" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <div class="cards" id="metrics"></div>
+    <div class="muted" style="margin-top:10px">
+      <b>Parameter accuracy</b>: predicted parameter = folder name. <b>End-to-end rating accuracy</b>: parameter and rating both match the folders.
+      <b>Rating accuracy (parameter correct)</b>: rating match among images whose parameter was right. A missing prediction counts as wrong.
+    </div>
+  </div>
+
+  <div class="card hidden" id="paramCard">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <h2>By parameter <span class="muted">(click a row for details)</span></h2>
+      <div style="display:flex;gap:8px">
+        <button class="secondary" id="csvSummary">Summary CSV</button>
+        <button class="secondary" id="csvAll">All predictions CSV</button>
+      </div>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th>Parameter</th><th class="num">Images</th><th class="num">Parameter acc.</th>
+          <th class="num">End-to-end rating acc.</th><th class="num">Rating acc. (param correct)</th>
+          <th class="num">No parameter</th><th class="num">No rating model</th>
+        </tr></thead>
+        <tbody id="ptable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card hidden" id="detailCard">
+    <h2 id="detailTitle"></h2>
+    <div class="muted" id="predAs"></div>
+    <div class="tablewrap" style="margin-top:10px"><table class="cm" id="cm"></table></div>
+    <div class="muted" style="margin-top:6px">Rows = true rating (folder), columns = predicted rating. “—” = no prediction.</div>
+  </div>
+
+  <div class="card hidden" id="wrongCard">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+      <h2 id="wrongTitle">Misclassified</h2>
+      <button class="secondary" id="clearSel">Show all parameters</button>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>File</th><th>True parameter</th><th>Pred. parameter</th><th>True rating</th><th>Pred. rating</th><th class="num">Rating conf.</th></tr></thead>
+        <tbody id="wrong"></tbody>
+      </table>
+    </div>
+    <div class="muted" id="wrongNote"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => String(s ?? '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+const base = () => $('server').value.trim().replace(/\/+$/, '');
+const acc = (a, b) => b ? a / b : null;
+const fmt = v => v === null ? '—' : (v * 100).toFixed(1) + '%';
+const cls = v => v === null ? '' : v >= .9 ? 'good' : v >= .7 ? 'mid' : 'low';
+
+let items = [], results = [], selected = new Set(), selParam = null, stopFlag = false, running = false, pending = false;
+
+/* ---------- health ---------- */
+async function checkHealth() {
+  try {
+    const d = await (await fetch(base() + '/')).json();
+    $('health').innerHTML = '<span style="color:var(--ok)">●</span> ' + esc(d.message || 'Server reachable');
+  } catch (e) {
+    $('health').innerHTML = '<span style="color:var(--bad)">●</span> Server not reachable';
+  }
+}
+$('server').onchange = checkHealth; checkHealth();
+
+/* ---------- folder ---------- */
+$('pick').onclick = () => $('folderInput').click();
+$('folderInput').onchange = e => {
+  items = [];
+  for (const f of e.target.files) {
+    if (!(f.type.startsWith('image/') || /\.(jpe?g|png|bmp|webp|tiff?)$/i.test(f.name))) continue;
+    const parts = (f.webkitRelativePath || f.name).split('/');
+    items.push({
+      file: f, rel: parts.join('/'),
+      param: parts.length >= 3 ? parts[parts.length - 3] : '(unknown)',
+      rating: parts.length >= 2 ? parts[parts.length - 2] : '(unknown)'
+    });
+  }
+  const counts = {};
+  items.forEach(i => counts[i.param] = (counts[i.param] || 0) + 1);
+  const names = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+  selected = new Set(names);
+  $('picked').textContent = `${items.length} images in ${names.length} parameter folder(s)`;
+  $('paramPick').classList.toggle('hidden', !names.length);
+  $('paramPick').innerHTML = names.map(n =>
+    `<label><input type="checkbox" checked data-p="${esc(n)}"> ${esc(n)} (${counts[n]})</label>`).join('') +
+    `<label style="border-style:dashed"><input type="checkbox" id="toggleAll" checked> all</label>`;
+  $('paramPick').querySelectorAll('input[data-p]').forEach(cb => cb.onchange = () => {
+    cb.checked ? selected.add(cb.dataset.p) : selected.delete(cb.dataset.p);
+    $('run').disabled = !selected.size || running;
+  });
+  $('toggleAll').onchange = e => {
+    $('paramPick').querySelectorAll('input[data-p]').forEach(cb => { cb.checked = e.target.checked; cb.onchange(); });
+  };
+  $('run').disabled = !items.length;
+};
+
+/* ---------- run ---------- */
+function buildQueue() {
+  const cap = parseInt($('cap').value) || 0;
+  let list = items.filter(i => selected.has(i.param));
+  if (cap) {
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    const seen = {};
+    list = list.filter(i => { const k = i.param + '/' + i.rating; seen[k] = (seen[k] || 0) + 1; return seen[k] <= cap; });
+  }
+  return list.sort((a, b) => a.rel.localeCompare(b.rel));
+}
+
+$('run').onclick = async () => {
+  const queue = buildQueue();
+  if (!queue.length) return;
+  running = true; stopFlag = false; results = []; selParam = null;
+  $('run').disabled = true; $('stop').classList.remove('hidden'); $('bar').classList.remove('hidden');
+  ['resultCard', 'paramCard', 'wrongCard'].forEach(id => $(id).classList.remove('hidden'));
+  const t0 = performance.now(); let idx = 0, done = 0;
+
+  async function worker() {
+    while (!stopFlag) {
+      const i = idx++; if (i >= queue.length) return;
+      const it = queue[i];
+      const row = { item: it, rel: it.rel, param: it.param, rating: it.rating };
+      const fd = new FormData(); fd.append('file', it.file);
+      try {
+        const res = await fetch(base() + '/predict', { method: 'POST', body: fd });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+        row.predParam = d.predicted_parameter; row.predRating = d.predicted_rating;
+        row.paramConf = d.parameter_confidence; row.ratingConf = d.rating_confidence; row.rank = d.ranking_score;
+        row.paramOK = !!row.predParam && norm(row.predParam) === norm(row.param);
+        row.ratingMatch = !!row.predRating && norm(row.predRating) === norm(row.rating);
+        row.e2e = row.paramOK && row.ratingMatch;
+      } catch (e) { row.error = e.message; row.paramOK = row.ratingMatch = row.e2e = false; }
+      results.push(row); done++;
+      $('barFill').style.width = (done / queue.length * 100) + '%';
+      $('status').textContent = `Processed ${done} / ${queue.length}` + (done <= 2 ? ' (first requests load the models)' : '');
+      schedule();
+    }
+  }
+  await Promise.all(Array.from({ length: parseInt($('conc').value) }, worker));
+  $('status').textContent = (stopFlag ? 'Stopped — ' : 'Done — ') + `${results.length} image(s) in ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+  running = false; $('run').disabled = !selected.size; $('stop').classList.add('hidden');
+  render();
+};
+$('stop').onclick = () => { stopFlag = true; };
+function schedule() { if (!pending) { pending = true; setTimeout(() => { pending = false; render(); }, 400); } }
+
+/* ---------- stats ---------- */
+function stats(rows) {
+  const n = rows.length;
+  const pOK = rows.filter(r => r.paramOK).length;
+  const e2e = rows.filter(r => r.e2e).length;
+  const rGivenP = rows.filter(r => r.paramOK && r.ratingMatch).length;
+  return { n, pOK, e2e, pOKn: pOK, rGivenP,
+    noParam: rows.filter(r => !r.error && !r.predParam).length,
+    noRating: rows.filter(r => !r.error && r.predParam && !r.predRating).length,
+    errors: rows.filter(r => r.error).length };
+}
+
+/* ---------- render ---------- */
+function render() {
+  const all = stats(results);
+  $('metrics').innerHTML = [
+    ['Images tested', all.n, `${all.errors} request errors`],
+    ['Parameter accuracy', fmt(acc(all.pOK, all.n)), `${all.pOK} / ${all.n}`],
+    ['End-to-end rating accuracy', fmt(acc(all.e2e, all.n)), `${all.e2e} / ${all.n}`],
+    ['Rating acc. (param correct)', fmt(acc(all.rGivenP, all.pOK)), `${all.rGivenP} / ${all.pOK}`]
+  ].map(([t, v, s]) => `<div class="metric"><div class="muted">${t}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+
+  const byParam = {};
+  results.forEach(r => (byParam[r.param] ||= []).push(r));
+  $('ptable').innerHTML = Object.keys(byParam).sort((a, b) => a.localeCompare(b)).map(p => {
+    const s = stats(byParam[p]);
+    const pa = acc(s.pOK, s.n), ea = acc(s.e2e, s.n), ra = acc(s.rGivenP, s.pOK);
+    return `<tr data-p="${esc(p)}" class="${p === selParam ? 'sel' : ''}"><td><b>${esc(p)}</b></td><td class="num">${s.n}</td>
+      <td class="num ${cls(pa)}">${fmt(pa)}</td><td class="num ${cls(ea)}">${fmt(ea)}</td><td class="num ${cls(ra)}">${fmt(ra)}</td>
+      <td class="num">${s.noParam}</td><td class="num">${s.noRating}</td></tr>`;
+  }).join('');
+  $('ptable').querySelectorAll('tr').forEach(tr => tr.onclick = () => { selParam = selParam === tr.dataset.p ? null : tr.dataset.p; render(); });
+
+  renderDetail(byParam);
+  renderWrong();
+}
+
+function renderDetail(byParam) {
+  $('detailCard').classList.toggle('hidden', !selParam);
+  if (!selParam) return;
+  const rows = byParam[selParam] || [];
+  $('detailTitle').textContent = `${selParam} — rating confusion`;
+  const pc = {};
+  rows.forEach(r => { const k = r.error ? '(error)' : (r.predParam || '(none)'); pc[k] = (pc[k] || 0) + 1; });
+  $('predAs').innerHTML = 'Predicted parameter: ' + Object.entries(pc).sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `<b>${esc(k)}</b> ${n}`).join(' · ');
+  const trues = [...new Set(rows.map(r => r.rating))].sort();
+  const preds = [...new Set(rows.map(r => r.predRating || '—'))].sort();
+  const m = {};
+  rows.forEach(r => { const k = r.rating + '|' + (r.predRating || '—'); m[k] = (m[k] || 0) + 1; });
+  $('cm').innerHTML = '<thead><tr><th></th>' + preds.map(p => `<th>${esc(p)}</th>`).join('') + '<th>Total</th></tr></thead><tbody>' +
+    trues.map(t => {
+      const tot = rows.filter(r => r.rating === t).length;
+      return `<tr><th style="text-align:left">${esc(t)}</th>` + preds.map(p => {
+        const n = m[t + '|' + p] || 0;
+        return `<td class="${norm(t) === norm(p) ? 'diag' : ''}">${n || ''}</td>`;
+      }).join('') + `<td>${tot}</td></tr>`;
+    }).join('') + '</tbody>';
+}
+
+function renderWrong() {
+  let wrong = results.filter(r => !r.e2e && (!selParam || r.param === selParam));
+  const total = wrong.length;
+  wrong = wrong.slice(0, 200);
+  $('wrongTitle').textContent = 'Misclassified' + (selParam ? ` — ${selParam}` : '');
+  $('wrongNote').textContent = total > 200 ? `Showing first 200 of ${total}. Download the full CSV for the rest.` : `${total} image(s)`;
+  $('wrong').innerHTML = wrong.map(r => {
+    r.url ||= URL.createObjectURL(r.item.file);
+    const pp = r.error ? `<span class="err">${esc(r.error)}</span>` : (r.predParam ? `<span class="${r.paramOK ? 'good' : 'low'}">${esc(r.predParam)}</span>` : '—');
+    return `<tr><td><a href="${r.url}" target="_blank"><img src="${r.url}" loading="lazy"></a></td><td>${esc(r.rel)}</td>
+      <td>${esc(r.param)}</td><td>${pp}</td><td>${esc(r.rating)}</td><td>${r.predRating ? esc(r.predRating) : '—'}</td>
+      <td class="num">${r.ratingConf != null ? (r.ratingConf * 100).toFixed(1) + '%' : '—'}</td></tr>`;
+  }).join('');
+}
+$('clearSel').onclick = () => { selParam = null; render(); };
+
+/* ---------- csv ---------- */
+function download(name, lines) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.download = name; a.click();
+}
+const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+$('csvAll').onclick = () => download('all_predictions.csv',
+  [['file','true_parameter','true_rating','pred_parameter','parameter_conf','pred_rating','rating_conf','ranking_score','parameter_ok','rating_ok','end_to_end_ok','error'].join(',')]
+  .concat(results.map(r => [q(r.rel), q(r.param), q(r.rating), q(r.predParam), r.paramConf ?? '', q(r.predRating), r.ratingConf ?? '', r.rank ?? '',
+    r.paramOK, r.ratingMatch, r.e2e, q(r.error)].join(','))));
+$('csvSummary').onclick = () => {
+  const by = {}; results.forEach(r => (by[r.param] ||= []).push(r));
+  download('accuracy_summary.csv', ['parameter,images,parameter_acc,end_to_end_rating_acc,rating_acc_given_param_correct,no_parameter,no_rating_model']
+    .concat(Object.keys(by).sort().map(p => { const s = stats(by[p]);
+      return [q(p), s.n, acc(s.pOK, s.n) ?? '', acc(s.e2e, s.n) ?? '', acc(s.rGivenP, s.pOK) ?? '', s.noParam, s.noRating].join(','); })));
+};
+</script>
+</body>
+</html>

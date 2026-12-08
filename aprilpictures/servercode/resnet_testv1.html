@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResNet-50 Model Tester</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c1f24; --muted:#6b7280; --accent:#2563eb; --border:#e5e7eb; --ok:#16a34a; --bad:#dc2626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161a; --card:#1d2025; --text:#e8eaed; --muted:#9aa0a6; --accent:#60a5fa; --border:#2d3138; --ok:#4ade80; --bad:#f87171; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,Segoe UI,sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; display:grid; gap:16px; }
+  h1 { font-size:20px; margin:0; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  select, input[type=text] { width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:14px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:700px){ .row { grid-template-columns:1fr; } }
+  .tabs { display:flex; gap:8px; }
+  .tab { padding:8px 16px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; margin:0; }
+  .tab.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .drop { border:2px dashed var(--border); border-radius:10px; min-height:260px; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--muted); cursor:pointer; overflow:hidden; }
+  .drop.over { border-color:var(--accent); }
+  .drop img { max-width:100%; max-height:340px; display:block; }
+  button { background:var(--accent); color:#fff; border:0; padding:11px 18px; border-radius:8px; font-size:14px; cursor:pointer; margin-top:12px; }
+  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); margin-top:0; padding:7px 12px; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .pred { margin:10px 0; }
+  .pred .top { display:flex; justify-content:space-between; font-size:14px; }
+  .pred .bar { height:10px; background:var(--border); border-radius:6px; overflow:hidden; margin-top:4px; }
+  .pred .bar > div { height:100%; background:var(--accent); }
+  .best { font-size:22px; font-weight:600; }
+  .err { color:var(--bad); white-space:pre-wrap; }
+  .muted { color:var(--muted); font-size:13px; }
+  .hidden { display:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+  .chip { padding:4px 12px; border-radius:999px; border:1px solid var(--border); font-size:13px; cursor:pointer; }
+  .chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .grid2 { display:grid; grid-template-columns:2fr 1fr auto; gap:12px; align-items:end; }
+  @media (max-width:700px){ .grid2 { grid-template-columns:1fr; } }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  th { color:var(--muted); font-weight:500; font-size:13px; position:sticky; top:0; background:var(--card); }
+  td img { width:64px; height:64px; object-fit:cover; border-radius:6px; display:block; }
+  .tablewrap { max-height:620px; overflow:auto; overflow-x:auto; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ResNet-50 Model Tester</h1>
+
+  <div class="card">
+    <label for="model">Model file (.pt / .pth)</label>
+    <select id="model"><option>Loading…</option></select>
+    <div class="muted" id="modelInfo" style="margin-top:6px"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabSingle">Single image</button>
+    <button class="tab" id="tabFolder">Whole folder</button>
+  </div>
+
+  <!-- Single image -->
+  <div class="row" id="single">
+    <div class="card">
+      <label>Image</label>
+      <div class="drop" id="drop"><span>Click, drop or paste an image</span></div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <button id="run" disabled>Run prediction</button>
+    </div>
+    <div class="card">
+      <label>Result</label>
+      <div id="result" class="muted">No prediction yet.</div>
+    </div>
+  </div>
+
+  <!-- Folder -->
+  <div id="folderMode" class="hidden" style="display:grid;gap:16px">
+    <div class="card">
+      <div class="grid2">
+        <div>
+          <label for="folder">Folder path (on the machine running the server)</label>
+          <input type="text" id="folder" placeholder="D:\aprilpicturesegmentation\sorted_by_parameter_rating\Bin\Present">
+        </div>
+        <div>
+          <label for="expected">Expected class (optional)</label>
+          <input type="text" id="expected" placeholder="e.g. Present">
+        </div>
+        <button id="runFolder" disabled style="margin:0">Predict all</button>
+      </div>
+      <label style="margin-top:10px;display:flex;gap:6px;align-items:center">
+        <input type="checkbox" id="recursive"> Include sub-folders
+      </label>
+      <div class="muted" id="folderStatus"></div>
+    </div>
+
+    <div class="card hidden" id="folderResults">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div id="summary"></div>
+        <button class="secondary" id="csv">Download CSV</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th></th><th>File</th><th>Prediction</th><th>Conf.</th><th>Top 3</th><th id="matchTh"></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let imgFile = null, folderData = null, activeClass = null;
+
+/* ---------- models ---------- */
+async function loadModels() {
+  try {
+    const list = await (await fetch('/api/models')).json();
+    $('model').innerHTML = list.length
+      ? list.map(m => `<option value="${esc(m.path)}">${esc(m.label)}</option>`).join('')
+      : '<option value="">No .pt/.pth files found</option>';
+    $('modelInfo').textContent = list.length + ' model file(s) found';
+  } catch (e) {
+    $('model').innerHTML = '<option value="">Server not reachable</option>';
+    $('modelInfo').textContent = 'Start resnet_server.py and open http://127.0.0.1:8000';
+  }
+  update();
+}
+function update() {
+  $('run').disabled = !(imgFile && $('model').value);
+  $('runFolder').disabled = !($('folder').value.trim() && $('model').value);
+}
+$('model').onchange = update;
+$('folder').oninput = () => {
+  update();
+  const parts = $('folder').value.trim().replace(/[\\/]+$/, '').split(/[\\/]/);
+  if (!$('expected').dataset.touched) $('expected').value = parts[parts.length - 1] || '';
+};
+$('expected').oninput = () => { $('expected').dataset.touched = '1'; };
+
+/* ---------- tabs ---------- */
+function setTab(folder) {
+  $('tabSingle').classList.toggle('active', !folder);
+  $('tabFolder').classList.toggle('active', folder);
+  $('single').classList.toggle('hidden', folder);
+  $('single').style.display = folder ? 'none' : '';
+  $('folderMode').style.display = folder ? 'grid' : 'none';
+}
+$('tabSingle').onclick = () => setTab(false);
+$('tabFolder').onclick = () => setTab(true);
+setTab(false);
+
+/* ---------- single image ---------- */
+function setImage(f) {
+  if (!f || !f.type.startsWith('image/')) return;
+  imgFile = f;
+  const img = new Image();
+  img.src = URL.createObjectURL(f);
+  $('drop').innerHTML = '';
+  $('drop').appendChild(img);
+  update();
+}
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => setImage(e.target.files[0]);
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); setImage(e.dataTransfer.files[0]); };
+document.addEventListener('paste', e => {
+  const it = [...e.clipboardData.items].find(i => i.type.startsWith('image/'));
+  if (it) setImage(it.getAsFile());
+});
+
+$('run').onclick = async () => {
+  $('run').disabled = true;
+  $('result').innerHTML = '<span class="muted">Running…</span>';
+  const fd = new FormData();
+  fd.append('model_path', $('model').value);
+  fd.append('image', imgFile);
+  try {
+    const res = await fetch('/api/predict', { method:'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    const p = data.predictions;
+    $('result').innerHTML =
+      `<div class="best">${esc(p[0].class)}</div>
+       <div class="muted">${(p[0].confidence*100).toFixed(1)}% confidence · ${esc(data.model)}</div>` +
+      p.map(x => `<div class="pred"><div class="top"><span>${esc(x.class)}</span><span>${(x.confidence*100).toFixed(1)}%</span></div>
+        <div class="bar"><div style="width:${x.confidence*100}%"></div></div></div>`).join('');
+  } catch (e) {
+    $('result').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+  update();
+};
+
+/* ---------- folder ---------- */
+$('runFolder').onclick = async () => {
+  $('runFolder').disabled = true;
+  $('folderStatus').textContent = 'Running predictions… (first run loads the model)';
+  const fd = new FormData();
+  fd.append('model_path', $('model').value);
+  fd.append('folder', $('folder').value);
+  fd.append('recursive', $('recursive').checked);
+  try {
+    const res = await fetch('/api/predict_folder', { method:'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    folderData = data; activeClass = null;
+    $('folderStatus').textContent = '';
+    renderFolder();
+  } catch (e) {
+    $('folderStatus').innerHTML = `<span class="err">${esc(e.message)}</span>`;
+  }
+  update();
+};
+
+function isMatch(r) {
+  const exp = $('expected').value.trim().toLowerCase();
+  return exp && r.class && r.class.toLowerCase() === exp;
+}
+
+function renderFolder() {
+  const d = folderData, exp = $('expected').value.trim();
+  $('folderResults').classList.remove('hidden');
+  const ok = d.results.filter(r => r.class);
+  let summary = `<b>${d.count}</b> images · ${esc(d.model)}`;
+  if (exp) {
+    const m = ok.filter(isMatch).length;
+    summary += ` · <b class="${m === ok.length ? 'ok' : ''}">${m}/${ok.length}</b> predicted "${esc(exp)}" (${(100*m/Math.max(ok.length,1)).toFixed(1)}%)`;
+  }
+  $('summary').innerHTML = summary;
+  $('matchTh').textContent = exp ? 'Match' : '';
+
+  const counts = Object.entries(d.counts).sort((a,b) => b[1]-a[1]);
+  $('chips').innerHTML =
+    `<span class="chip ${activeClass===null?'active':''}" data-c="">All (${d.count})</span>` +
+    counts.map(([c,n]) => `<span class="chip ${activeClass===c?'active':''}" data-c="${esc(c)}">${esc(c)} (${n})</span>`).join('');
+  document.querySelectorAll('.chip').forEach(el => el.onclick = () => {
+    activeClass = el.dataset.c || null; renderFolder();
+  });
+
+  const rows = d.results.filter(r => !activeClass || r.class === activeClass);
+  $('rows').innerHTML = rows.map(r => {
+    const thumb = `<img loading="lazy" src="/api/thumb?path=${encodeURIComponent(r.path)}">`;
+    if (r.error) return `<tr><td>${thumb}</td><td>${esc(r.file)}</td><td colspan="4" class="err">${esc(r.error)}</td></tr>`;
+    const top = r.top.map(t => `${esc(t.class)} ${(t.confidence*100).toFixed(0)}%`).join(' · ');
+    const m = exp ? (isMatch(r) ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>') : '';
+    return `<tr><td><a href="/api/image?path=${encodeURIComponent(r.path)}" target="_blank">${thumb}</a></td>
+      <td>${esc(r.file)}</td><td><b>${esc(r.class)}</b></td>
+      <td>${(r.confidence*100).toFixed(1)}%</td><td class="muted">${top}</td><td>${m}</td></tr>`;
+  }).join('');
+}
+$('expected').addEventListener('change', () => folderData && renderFolder());
+
+$('csv').onclick = () => {
+  if (!folderData) return;
+  const q = v => `"${String(v).replace(/"/g,'""')}"`;
+  const lines = [['file','path','prediction','confidence','top2','top2_conf','top3','top3_conf','error'].join(',')];
+  folderData.results.forEach(r => {
+    const t = r.top || [];
+    lines.push([q(r.file), q(r.path), q(r.class||''), r.confidence?.toFixed(4)||'',
+      q(t[1]?.class||''), t[1]?.confidence.toFixed(4)||'', q(t[2]?.class||''), t[2]?.confidence.toFixed(4)||'', q(r.error||'')].join(','));
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], {type:'text/csv'}));
+  a.download = 'resnet_predictions.csv';
+  a.click();
+};
+
+loadModels();
+</script>
+</body>
+</html>
